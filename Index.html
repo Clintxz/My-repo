@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Random Fun Fact</title>
+  <style>
+    :root {
+      --bg: #0f1724;
+      --card: #0b1220;
+      --accent: #7c5cff;
+      --muted: #9aa4bf;
+      --glass: rgba(255,255,255,0.03);
+    }
+    html,body{height:100%;margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,"Helvetica Neue",Arial;}
+    body{
+      background: radial-gradient(1200px 600px at 10% 10%, rgba(124,92,255,0.12), transparent),
+                  radial-gradient(900px 400px at 90% 90%, rgba(0,200,255,0.06), transparent),
+                  var(--bg);
+      color: #e6eef8;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      padding:24px;
+    }
+    .card{
+      width:100%;
+      max-width:720px;
+      background:linear-gradient(180deg, rgba(255,255,255,0.02), transparent);
+      border-radius:14px;
+      box-shadow: 0 10px 30px rgba(2,6,23,0.6);
+      padding:28px;
+      backdrop-filter: blur(6px);
+      border:1px solid rgba(255,255,255,0.03);
+    }
+    h1{margin:0 0 10px;font-size:20px;display:flex;align-items:center;gap:10px}
+    .fact {
+      min-height:96px;
+      display:flex;
+      align-items:center;
+      font-size:1.15rem;
+      line-height:1.4;
+      background:var(--glass);
+      padding:18px;
+      border-radius:10px;
+      margin:16px 0;
+      transition:transform .18s ease, opacity .18s ease;
+    }
+    .meta {
+      display:flex;gap:8px;align-items:center;font-size:13px;color:var(--muted);
+    }
+    .controls{
+      display:flex;gap:10px;flex-wrap:wrap;
+      margin-top:12px;
+    }
+    button{
+      appearance:none;border:0;padding:10px 14px;border-radius:10px;background:linear-gradient(180deg,var(--accent),#5a3bff);color:#fff;font-weight:600;cursor:pointer;
+      box-shadow: 0 6px 18px rgba(124,92,255,0.16), inset 0 -2px rgba(0,0,0,0.12);
+    }
+    button.secondary{
+      background:transparent;border:1px solid rgba(255,255,255,0.06);color:var(--muted);font-weight:600;
+    }
+    .small{font-size:13px;color:var(--muted);margin-top:8px}
+    .spinner{
+      width:18px;height:18px;border-radius:50%;border:3px solid rgba(255,255,255,0.08);border-top-color:var(--accent);animation:spin .9s linear infinite;margin-left:8px;
+    }
+    @keyframes spin{to{transform:rotate(360deg)}}
+    .hidden{display:none}
+  </style>
+</head>
+<body>
+  <main class="card" role="main" aria-labelledby="title">
+    <h1 id="title">🎲 Random Fun Fact</h1>
+
+    <div id="fact" class="fact" aria-live="polite">Loading a fun fact…</div>
+
+    <div class="meta">
+      <div id="source">source: <span id="sourceText">—</span></div>
+      <div id="loadingIndicator" class="spinner hidden" aria-hidden="true"></div>
+    </div>
+
+    <div class="controls">
+      <button id="newFactBtn">New Fact</button>
+      <button id="copyBtn" class="secondary">Copy</button>
+      <button id="shareBtn" class="secondary">Share</button>
+    </div>
+
+    <p class="small">This page first attempts to fetch a fact from an online API (uselessfacts). If that fails it shows a local fun fact.</p>
+  </main>
+
+  <script>
+    // Local fallback facts
+    const LOCAL_FACTS = [
+      "Honey never spoils — archaeologists have found edible honey in ancient Egyptian tombs.",
+      "A group of flamingos is called a 'flamboyance'.",
+      "Octopuses have three hearts and blue blood.",
+      "Bananas are berries, but strawberries are not.",
+      "There's a species of jellyfish that is biologically immortal (Turritopsis dohrnii).",
+      "Wombat poop is cube-shaped.",
+      "The Eiffel Tower can be 15 cm taller during hot days due to thermal expansion.",
+      "There are more possible iterations of a game of chess than atoms in the known universe (estimated).",
+      "Kangaroos can't walk backwards.",
+      "Some turtles can breathe through their butts (cloacal respiration)."
+    ];
+
+    const factEl = document.getElementById('fact');
+    const sourceEl = document.getElementById('sourceText');
+    const loadingEl = document.getElementById('loadingIndicator');
+    const newFactBtn = document.getElementById('newFactBtn');
+    const copyBtn = document.getElementById('copyBtn');
+    const shareBtn = document.getElementById('shareBtn');
+
+    // Show fact in UI
+    function setFact(text, source='local') {
+      factEl.style.opacity = 0;
+      factEl.style.transform = 'translateY(6px)';
+      setTimeout(() => {
+        factEl.textContent = text;
+        sourceEl.textContent = source;
+        factEl.style.opacity = 1;
+        factEl.style.transform = 'translateY(0)';
+      }, 120);
+    }
+
+    function randomFromLocal() {
+      return LOCAL_FACTS[Math.floor(Math.random()*LOCAL_FACTS.length)];
+    }
+
+    // Try fetching from an API with timeout and fallback
+    async function fetchRemoteFact(timeoutMs = 3500) {
+      const controller = new AbortController();
+      const id = setTimeout(() => controller.abort(), timeoutMs);
+
+      try {
+        // Useless Facts API - fallback if CORS blocked or unavailable
+        const res = await fetch('https://uselessfacts.jsph.pl/random.json?language=en', { signal: controller.signal });
+        clearTimeout(id);
+        if (!res.ok) throw new Error('Bad response');
+        const j = await res.json();
+        if (j && j.text) return { text: j.text, source: 'uselessfacts.jsph.pl' };
+        throw new Error('Invalid JSON shape');
+      } catch (e) {
+        clearTimeout(id);
+        // fall back to local
+        return null;
+      }
+    }
+
+    async function getAndShowFact() {
+      loadingEl.classList.remove('hidden');
+      sourceEl.textContent = '—';
+      setFact('Loading a fun fact…', '—');
+
+      const remote = await fetchRemoteFact();
+      if (remote) {
+        setFact(remote.text, remote.source);
+      } else {
+        setFact(randomFromLocal(), 'local fallback');
+      }
+      loadingEl.classList.add('hidden');
+    }
+
+    // Copy to clipboard
+    async function copyFact() {
+      const text = factEl.textContent || '';
+      try {
+        await navigator.clipboard.writeText(text);
+        copyBtn.textContent = 'Copied!';
+        setTimeout(() => copyBtn.textContent = 'Copy', 1500);
+      } catch {
+        copyBtn.textContent = 'Copy failed';
+        setTimeout(() => copyBtn.textContent = 'Copy', 1500);
+      }
+    }
+
+    // Share using Web Share API when available, otherwise copy
+    async function shareFact() {
+      const text = factEl.textContent || '';
+      if (navigator.share) {
+        try {
+          await navigator.share({ title: 'Fun Fact', text });
+        } catch {
+          // user cancelled or failed — ignore
+        }
+      } else {
+        await copyFact();
+      }
+    }
+
+    // Event listeners
+    newFactBtn.addEventListener('click', getAndShowFact);
+    copyBtn.addEventListener('click', copyFact);
+    shareBtn.addEventListener('click', shareFact);
+
+    // Initial fact load
+    getAndShowFact();
+  </script>
+</body>
+</html>
